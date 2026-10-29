@@ -96,7 +96,7 @@ def runGeometry(
 
 if "__main__" == __name__:
     jsonFile="/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/ACTSGEOMETRYCONFIG/79/0e/790e3c6de619a65cce779262022539b1_tgeo-sphenix-mms-actsv45.0.0.json"
-    tgeo_fileName = "/sphenix/user/jdosbo/git/sphenix/reco_geometry_macros/detectors/sPHENIX/sPHENIXActsGeom.root"
+    tgeo_fileName = "/sphenix/user/jdosbo/git/sphenix/reco_geometry_macros/detectors/sPHENIX/sPHENIXActsGeom_surveyTPC.root"
     customLogLevel = acts.examples.defaultLogging(logLevel=acts.logging.INFO)
     from acts.examples.tgeo import TGeoDetector
     # detector = acts.examples.GenericDetector()

@@ -37,7 +37,7 @@ def runMaterialValidation(
     addParticleGun(
         s,
         ParticleConfig(num=ntracks, pdg=acts.PdgParticle.eMuon, randomizeCharge=True),
-        EtaConfig(-4.0, 4.0),
+        EtaConfig(-2.0, 2.0),
         rnd=rnd,
     )
 
@@ -82,7 +82,10 @@ if "__main__" == __name__:
         "-t", "--tracks", type=int, default=1000, help="Number of tracks per event"
     )
     p.add_argument(
-        "-m", "--map", type=str, help="Input file (optional) for the material map"
+        "-m", "--map", type=str, 
+        default="material-map.json",
+        #default="/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/ACTSMATERIALMAP/8f/02/8f02211bc6f2b5d87fc0cc1a4d9778ff_sphenix-mm-material-actsv45.0.0.json",
+        help="Input file (optional) for the material map"
     )
     p.add_argument(
         "-o",
@@ -99,7 +102,7 @@ if "__main__" == __name__:
     )
 
     jsonFile="/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/ACTSGEOMETRYCONFIG/79/0e/790e3c6de619a65cce779262022539b1_tgeo-sphenix-mms-actsv45.0.0.json"
-    tgeo_fileName = "/sphenix/user/jdosbo/git/sphenix/reco_geometry_macros/detectors/sPHENIX/sPHENIXActsGeom.root"
+    tgeo_fileName = "/sphenix/user/jdosbo/git/sphenix/reco_geometry_macros/detectors/sPHENIX/sPHENIXActsGeom_surveyTPC.root"
     customLogLevel = acts.examples.defaultLogging(logLevel=acts.logging.INFO)
     from acts.examples.tgeo import TGeoDetector
     # detector = acts.examples.GenericDetector()
@@ -110,10 +113,12 @@ if "__main__" == __name__:
     config.layerLogLevel = acts.logging.INFO
     config.volumeLogLevel = acts.logging.INFO
     config.readJson(str(jsonFile))
+    config.materialDecorator = materialDecorator
     detector = TGeoDetector(config)
     trackingGeometry = detector.trackingGeometry()
     decorators = detector.contextDecorators()
-
+    materialSurfaces = trackingGeometry.extractMaterialSurfaces()
+    
     field = acts.ConstantBField(acts.Vector3(0, 0, 0 * acts.UnitConstants.T))
 
     runMaterialValidation(
