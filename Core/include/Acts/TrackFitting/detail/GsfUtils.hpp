@@ -8,31 +8,35 @@
 
 #pragma once
 
-#include "Acts/Definitions/Algebra.hpp"
+#include "Acts/Definitions/Direction.hpp"
 #include "Acts/Definitions/TrackParametrization.hpp"
-#include "Acts/EventData/MultiComponentTrackParameters.hpp"
-#include "Acts/EventData/MultiTrajectory.hpp"
-#include "Acts/EventData/TrackParameters.hpp"
+#include "Acts/EventData/BoundTrackParameters.hpp"
+#include "Acts/EventData/MultiTrajectoryHelpers.hpp"
 #include "Acts/EventData/Types.hpp"
+#include "Acts/Propagator/detail/PointwiseMaterialInteraction.hpp"
+#include "Acts/Surfaces/Surface.hpp"
+#include "Acts/TrackFitting/BetheHeitlerApprox.hpp"
+#include "Acts/TrackFitting/GsfComponent.hpp"
+#include "Acts/Utilities/AlgebraHelpers.hpp"
+#include "Acts/Utilities/Intersection.hpp"
 #include "Acts/Utilities/Logger.hpp"
+#include "Acts/Utilities/Zip.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <iomanip>
 #include <map>
-#include <numeric>
 #include <ostream>
 #include <tuple>
 #include <vector>
 
-namespace Acts {
+namespace Acts::detail::Gsf {
 
 /// The tolerated difference to 1 to accept weights as normalized
 constexpr static double s_normalizationTolerance = 1.e-4;
-
-namespace detail {
 
 template <typename component_range_t, typename projector_t>
 bool weightsAreNormalized(const component_range_t &cmps,
@@ -40,8 +44,8 @@ bool weightsAreNormalized(const component_range_t &cmps,
                           double tol = s_normalizationTolerance) {
   double sumOfWeights = 0.0;
 
-  for (auto it = cmps.begin(); it != cmps.end(); ++it) {
-    sumOfWeights += proj(*it);
+  for (auto &&cmp : cmps) {
+    sumOfWeights += proj(cmp);
   }
 
   return std::abs(sumOfWeights - 1.0) < tol;
@@ -53,16 +57,14 @@ void normalizeWeights(component_range_t &cmps, const projector_t &proj) {
 
   // we need decltype(auto) here to support proxy-types with reference
   // semantics, otherwise there is a `cannot bind ... to ...` error
-  for (auto it = cmps.begin(); it != cmps.end(); ++it) {
-    decltype(auto) cmp = *it;
+  for (auto &&cmp : cmps) {
     assert(std::isfinite(proj(cmp)) && "weight not finite in normalization");
     sumOfWeights += proj(cmp);
   }
 
   assert(sumOfWeights > 0 && "sum of weights is not > 0");
 
-  for (auto it = cmps.begin(); it != cmps.end(); ++it) {
-    decltype(auto) cmp = *it;
+  for (auto &&cmp : cmps) {
     proj(cmp) /= sumOfWeights;
   }
 }
@@ -84,14 +86,15 @@ class ScopedGsfInfoPrinterAndChecker {
   void print_component_stats() const {
     std::size_t i = 0;
     for (auto cmp : m_stepper.constComponentIterable(m_state.stepping)) {
-      auto getVector = [&](auto idx) {
-        return cmp.pars().template segment<3>(idx).transpose();
-      };
-      ACTS_VERBOSE("  #" << i++ << " pos: " << getVector(eFreePos0) << ", dir: "
-                         << getVector(eFreeDir0) << ", weight: " << cmp.weight()
-                         << ", status: " << cmp.status()
-                         << ", qop: " << cmp.pars()[eFreeQOverP]
-                         << ", det(cov): " << cmp.cov().determinant());
+      const auto &singleStepper = cmp.singleStepper(m_stepper);
+      ACTS_VERBOSE(
+          "  #" << i++
+                << " pos: " << singleStepper.position(cmp.state()).transpose()
+                << ", dir: " << singleStepper.direction(cmp.state()).transpose()
+                << ", weight: " << cmp.weight() << ", status: " << cmp.status()
+                << ", qop: " << singleStepper.qOverP(cmp.state())
+                << ", det(cov): "
+                << singleStepper.covariance(cmp.state()).value().determinant());
     }
   }
 
@@ -100,7 +103,7 @@ class ScopedGsfInfoPrinterAndChecker {
     [[maybe_unused]] const bool allFinite =
         std::all_of(cmps.begin(), cmps.end(),
                     [](auto cmp) { return std::isfinite(cmp.weight()); });
-    [[maybe_unused]] const bool allNormalized = detail::weightsAreNormalized(
+    [[maybe_unused]] const bool allNormalized = weightsAreNormalized(
         cmps, [](const auto &cmp) { return cmp.weight(); });
     [[maybe_unused]] const bool zeroComponents =
         m_stepper.numberComponents(m_state.stepping) == 0;
@@ -129,7 +132,7 @@ class ScopedGsfInfoPrinterAndChecker {
     // Some initial printing
     checks(true);
     ACTS_VERBOSE("Gsf step "
-                 << state.stepping.steps << " at mean position "
+                 << state.steps << " at mean position "
                  << stepper.position(state.stepping).transpose()
                  << " with direction "
                  << stepper.direction(state.stepping).transpose()
@@ -169,13 +172,15 @@ void computePosteriorWeights(const traj_t &mt,
   // Find minChi2, this can be used to factor some things later in the
   // exponentiation
   const auto minChi2 =
-      mt.getTrackState(*std::min_element(tips.begin(), tips.end(),
-                                         [&](const auto &a, const auto &b) {
-                                           return mt.getTrackState(a).chi2() <
-                                                  mt.getTrackState(b).chi2();
-                                         }))
+      mt.getTrackState(
+            *std::ranges::min_element(tips,
+                                      [&](const auto &a, const auto &b) {
+                                        return mt.getTrackState(a).chi2() <
+                                               mt.getTrackState(b).chi2();
+                                      }))
           .chi2();
 
+  //! [posterior weights]
   // Loop over the tips and compute new weights
   for (auto tip : tips) {
     const auto state = mt.getTrackState(tip);
@@ -190,7 +195,7 @@ void computePosteriorWeights(const traj_t &mt,
       continue;
     }
 
-    const auto factor = std::sqrt(1. / detR) * safeExp(-0.5 * chi2);
+    const double factor = std::sqrt(1. / detR) * safeExp(-0.5 * chi2);
 
     if (!std::isfinite(factor)) {
       // If something is not finite here, just leave the weight as it is
@@ -199,6 +204,7 @@ void computePosteriorWeights(const traj_t &mt,
 
     weights.at(tip) *= factor;
   }
+  //! [posterior weights]
 }
 
 /// Enumeration type to allow templating on the state we want to project on with
@@ -223,14 +229,14 @@ struct MultiTrajectoryProjector {
     const auto proxy = mt.getTrackState(idx);
     switch (type) {
       case StatesType::ePredicted:
-        return std::make_tuple(weights.at(idx), proxy.predicted(),
-                               proxy.predictedCovariance());
+        return std::tuple(weights.at(idx), proxy.predicted(),
+                          proxy.predictedCovariance());
       case StatesType::eFiltered:
-        return std::make_tuple(weights.at(idx), proxy.filtered(),
-                               proxy.filteredCovariance());
+        return std::tuple(weights.at(idx), proxy.filtered(),
+                          proxy.filteredCovariance());
       case StatesType::eSmoothed:
-        return std::make_tuple(weights.at(idx), proxy.smoothed(),
-                               proxy.smoothedCovariance());
+        return std::tuple(weights.at(idx), proxy.smoothed(),
+                          proxy.smoothedCovariance());
       default:
         throw std::invalid_argument(
             "Incorrect StatesType, should be ePredicted"
@@ -256,5 +262,115 @@ class Updatable {
   const T &val() const { return m_val; }
 };
 
-}  // namespace detail
-}  // namespace Acts
+/// Remove components with low weights and renormalize from the component
+/// cache
+/// TODO This function does not expect normalized components, but this
+/// could be redundant work...
+void removeLowWeightComponents(std::vector<GsfComponent> &cmps,
+                               double weightCutoff);
+
+template <typename traj_t>
+struct TemporaryStates {
+  traj_t traj;
+  std::vector<TrackIndexType> tips;
+  std::map<TrackIndexType, double> weights;
+
+  void clear() {
+    traj.clear();
+    tips.clear();
+    weights.clear();
+  }
+};
+
+/// Function that updates the stepper from the MultiTrajectory
+template <typename traj_t, typename propagator_state_t, typename stepper_t>
+void updateStepper(propagator_state_t &state, const stepper_t &stepper,
+                   const TemporaryStates<traj_t> &tmpStates,
+                   double weightCutoff) {
+  auto cmps = stepper.componentIterable(state.stepping);
+  for (auto [idx, cmp] : zip(tmpStates.tips, cmps)) {
+    // we set ignored components to missed, so we can remove them after
+    // the loop
+    if (tmpStates.weights.at(idx) < weightCutoff) {
+      cmp.status() = IntersectionStatus::unreachable;
+      continue;
+    }
+
+    auto proxy = tmpStates.traj.getTrackState(idx);
+
+    // The same update the KF and the single-stepper CKF apply after a filter
+    // step, so a component ends up in the same state a single stepper would
+    cmp.update(
+        stepper, MultiTrajectoryHelpers::freeFiltered(state.geoContext, proxy),
+        proxy.filtered(), proxy.filteredCovariance(), proxy.referenceSurface());
+    cmp.weight() = tmpStates.weights.at(idx);
+  }
+
+  stepper.removeMissedComponents(state.stepping);
+
+  // TODO we have two normalization passes here now, this can probably be
+  // optimized
+  detail::Gsf::normalizeWeights(
+      cmps, [&](auto cmp) -> double & { return cmp.weight(); });
+}
+
+/// Function that updates the stepper from the ComponentCache
+template <typename propagator_state_t, typename stepper_t>
+void updateStepper(propagator_state_t &state, const stepper_t &stepper,
+                   const Surface &surface,
+                   const std::vector<GsfComponent> &componentCache) {
+  // Clear components before adding new ones
+  stepper.clearComponents(state.stepping);
+
+  // Finally loop over components
+  for (const auto &[weight, pars, cov] : componentCache) {
+    // Add the component to the stepper
+    BoundTrackParameters bound(surface.getSharedPtr(), pars, cov,
+                               stepper.particleHypothesis(state.stepping));
+
+    stepper.addComponent(state.stepping, std::move(bound), weight);
+  }
+}
+
+double applyBetheHeitler(
+    const GeometryContext &geoContext, const Surface &surface,
+    Direction direction, const BoundTrackParameters &initialParameters,
+    double initialWeight, const BetheHeitlerApprox &betheHeitlerApprox,
+    std::vector<BetheHeitlerApprox::Component> &betheHeitlerCache,
+    double weightCutoff, std::vector<GsfComponent> &componentCache,
+    std::size_t &nInvalidBetheHeitler, double &maxPathXOverX0,
+    const Logger &logger);
+
+/// Apply the multiple scattering to the state
+template <typename propagator_state_t, typename stepper_t>
+Result<void> applyMultipleScattering(propagator_state_t &state,
+                                     const stepper_t &stepper,
+                                     const Surface &surface,
+                                     const MaterialUpdateMode &updateMode,
+                                     const Logger &logger) {
+  for (auto cmp : stepper.componentIterable(state.stepping)) {
+    auto singleState = cmp.singleState(state);
+    const auto &singleStepper = cmp.singleStepper(stepper);
+
+    const Result<detail::PointwiseMaterialEffects> materialInteractionRes =
+        detail::performMaterialInteraction(
+            singleState, singleStepper, surface, updateMode,
+            NoiseUpdateMode::addNoise, true, false, logger);
+    if (!materialInteractionRes.ok()) {
+      ACTS_DEBUG("Error performing material interaction: "
+                 << materialInteractionRes.error());
+      return materialInteractionRes.error();
+    }
+
+    assert(singleStepper.covariance(singleState.stepping)
+               .value()
+               .array()
+               .isFinite()
+               .all() &&
+           "covariance not finite after multi scattering");
+  }
+
+  return Result<void>::success();
+}
+
+}  // namespace Acts::detail::Gsf

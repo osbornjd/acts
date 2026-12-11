@@ -12,6 +12,7 @@
 #include "Acts/Surfaces/AnnulusBounds.hpp"
 #include "Acts/Surfaces/SurfaceArray.hpp"
 #include "Acts/Utilities/Helpers.hpp"
+#include "Acts/Utilities/TransformHelpers.hpp"
 #include "Acts/Visualization/GeometryView3D.hpp"
 #include "Acts/Visualization/ObjVisualization3D.hpp"
 #include "ActsExamples/Geant4/AlgebraConverters.hpp"
@@ -89,6 +90,7 @@ void writeG4Polyhedron(
     visualizer.face(faces, color);
   }
 }
+
 }  // namespace
 
 namespace ActsExamples::Geant4 {
@@ -125,7 +127,7 @@ std::vector<const Acts::Surface*> SensitiveCandidates::queryPosition(
     }
     case Gen3: {
       const auto* refVolume =
-          m_trackingGeo->lowestTrackingVolume(gctx, position);
+          m_trackingGeo->resolveLowestTrackingVolume(gctx, position).value();
       if (refVolume != nullptr) {
         constexpr bool restrictToSensitives = true;
         refVolume->visitSurfaces(
@@ -174,7 +176,8 @@ void SensitiveSurfaceMapper::remapSensitiveNames(
       rotation << g4Rotation->xx(), g4Rotation->yx(), g4Rotation->zx(),
           g4Rotation->xy(), g4Rotation->yy(), g4Rotation->zy(),
           g4Rotation->xz(), g4Rotation->yz(), g4Rotation->zz();
-      localG4ToGlobal = motherTransform * (translation * rotation);
+      localG4ToGlobal =
+          motherTransform * Acts::makeTransform3(rotation, g4RelPosition);
     }
   }
 
@@ -196,7 +199,7 @@ void SensitiveSurfaceMapper::remapSensitiveNames(
   const bool isMappedMaterial =
       Acts::rangeContainsValue(m_cfg.materialMappings, volumeMaterialName);
   const bool isMappedVolume =
-      Acts::rangeContainsValue(m_cfg.volumeMappings, volumeName);
+      Acts::rangeContainsSubstring(m_cfg.volumeMappings, volumeName);
 
   if (!(isSensitive || isMappedMaterial || isMappedVolume)) {
     ACTS_VERBOSE("Did not try mapping '"

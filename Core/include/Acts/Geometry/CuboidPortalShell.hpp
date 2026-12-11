@@ -10,6 +10,7 @@
 
 #include "Acts/Definitions/Algebra.hpp"
 #include "Acts/Geometry/CuboidVolumeBounds.hpp"
+#include "Acts/Geometry/Portal.hpp"
 #include "Acts/Geometry/PortalShell.hpp"
 #include "Acts/Geometry/TrackingVolume.hpp"
 #include "Acts/Utilities/AxisDefinitions.hpp"
@@ -44,6 +45,7 @@ class CuboidPortalShell : public PortalShellBase {
   void fill(TrackingVolume& volume) override;
 
   /// @brief Get the transformation matrix for this cuboid portal shell
+  /// @param gctx The geometry context
   /// @return Reference to the transformation matrix
   virtual const Transform3& localToGlobalTransform(
       const GeometryContext& gctx) const = 0;
@@ -60,8 +62,10 @@ std::ostream& operator<<(std::ostream& os, CuboidPortalShell::Face face);
 class SingleCuboidPortalShell : public CuboidPortalShell {
  public:
   /// Construct a single cuboid portal shell for the given volume
+  /// @param gctx The current geometry context object, e.g. alignment
   /// @param volume The volume to create the shell for
-  explicit SingleCuboidPortalShell(TrackingVolume& volume);
+  explicit SingleCuboidPortalShell(const GeometryContext& gctx,
+                                   TrackingVolume& volume);
 
   /// @copydoc PortalShellBase::size
   std::size_t size() const final;
@@ -102,10 +106,23 @@ class CuboidStackPortalShell final : public CuboidPortalShell {
   /// @note The shells must be ordered in the given direction
   /// @param direction The stacking direction (along x/y/z axis) in local stack coordinates
   /// @param logger A logging instance for debugging
+  /// @param materialPolicy How to treat material designated on faces that are
+  ///        merged during stacking. By default this is a fatal error; in
+  ///        @ref PortalMaterialMergePolicy::eDiscardAndMark mode the material is
+  ///        discarded and the merged surface is tagged with a marker.
   CuboidStackPortalShell(const GeometryContext& gctx,
                          std::vector<CuboidPortalShell*> shells,
                          AxisDirection direction,
-                         const Logger& logger = getDummyLogger());
+                         const Logger& logger = getDummyLogger(),
+                         PortalMaterialMergePolicy materialPolicy =
+                             PortalMaterialMergePolicy::eThrow);
+
+  /// Return the faces that are *merged* (as opposed to fused) when stacking in
+  /// the given direction. Material designated on these faces of a child shell
+  /// cannot survive the stacking and will cause a merge failure.
+  /// @param direction The stacking direction
+  /// @return The faces that get merged for the given direction
+  static std::vector<Face> mergedFaces(AxisDirection direction);
 
   /// @copydoc PortalShellBase::size
   std::size_t size() const override;
@@ -127,6 +144,7 @@ class CuboidStackPortalShell final : public CuboidPortalShell {
   std::string label() const override;
 
   /// Return the stack's group transform
+  /// @param gctx The geometry context
   /// @return Reference to the transform of the cuboid stack
   const Transform3& localToGlobalTransform(
       const GeometryContext& gctx) const override;

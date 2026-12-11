@@ -107,11 +107,11 @@ BOOST_AUTO_TEST_CASE(RootMaterialMapIoHomogeneousReadWrite) {
   auto iFile = TFile::Open("RootMaterialMapIoHomogeneousTests.root", "READ");
   BOOST_REQUIRE(iFile != nullptr);
 
-  auto [surfaceMapsRead, volumeMapsRead] = accessor.read(*iFile, options);
+  auto mapsRead = accessor.read(*iFile, options);
+  const auto& surfaceMapsRead = mapsRead.surfaceMaterials;
+  const auto& volumeMapsRead = mapsRead.volumeMaterials;
   BOOST_REQUIRE_EQUAL(surfaceMapsRead.size(), surfaceMaterials.size());
   BOOST_REQUIRE_EQUAL(volumeMapsRead.size(), 0);
-
-  Vector3 accessorPosition(0., 0., 0.);
 
   for (const auto& [geoID, sMaterial] : surfaceMaterials) {
     auto it = surfaceMapsRead.find(geoID);
@@ -121,11 +121,11 @@ BOOST_AUTO_TEST_CASE(RootMaterialMapIoHomogeneousReadWrite) {
     const auto* hMaterial =
         dynamic_cast<const HomogeneousSurfaceMaterial*>(readMaterial.get());
     BOOST_REQUIRE(hMaterial != nullptr);
-    BOOST_CHECK_CLOSE(hMaterial->materialSlab(accessorPosition).material().X0(),
-                      sMaterial->materialSlab(accessorPosition).material().X0(),
+    BOOST_CHECK_CLOSE(hMaterial->materialSlab().material().X0(),
+                      sMaterial->materialSlab(Vector2{0., 0.}).material().X0(),
                       1e-6);
-    BOOST_CHECK_CLOSE(hMaterial->materialSlab(accessorPosition).material().L0(),
-                      sMaterial->materialSlab(accessorPosition).material().L0(),
+    BOOST_CHECK_CLOSE(hMaterial->materialSlab().material().L0(),
+                      sMaterial->materialSlab(Vector2{0., 0.}).material().L0(),
                       1e-6);
   }
 }
@@ -152,7 +152,9 @@ BOOST_AUTO_TEST_CASE(RootMaterialMapIoBinnedReadWrite) {
   // Let's read it back
   auto iFile = TFile::Open("RootMaterialMapIoBinnedTests.root", "READ");
   BOOST_REQUIRE(iFile != nullptr);
-  auto [surfaceMapsRead, volumeMapsRead] = accessor.read(*iFile, options);
+  auto mapsRead = accessor.read(*iFile, options);
+  const auto& surfaceMapsRead = mapsRead.surfaceMaterials;
+  const auto& volumeMapsRead = mapsRead.volumeMaterials;
   BOOST_REQUIRE_EQUAL(surfaceMapsRead.size(), surfaceMaterials.size());
   BOOST_REQUIRE_EQUAL(volumeMapsRead.size(), 0);
 
@@ -219,8 +221,9 @@ BOOST_AUTO_TEST_CASE(RootMaterialMapIoBinnedReadWrite) {
   // Let's read it back
   iFile = TFile::Open("RootMaterialMapIoBinnedIndexedTests.root", "READ");
   BOOST_REQUIRE(iFile != nullptr);
-  auto [surfaceMapsIndexedRead, volumeMapsIndexedRead] =
-      accessorIndexed.read(*iFile, optionsIndexed);
+  auto mapsIndexedRead = accessorIndexed.read(*iFile, optionsIndexed);
+  const auto& surfaceMapsIndexedRead = mapsIndexedRead.surfaceMaterials;
+  const auto& volumeMapsIndexedRead = mapsIndexedRead.volumeMaterials;
   BOOST_REQUIRE_EQUAL(surfaceMapsIndexedRead.size(), surfaceMaterials.size());
   BOOST_REQUIRE_EQUAL(volumeMapsIndexedRead.size(), 0);
 
