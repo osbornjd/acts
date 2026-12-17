@@ -40,7 +40,7 @@ PYBIND11_MODULE(ActsExamplesPythonBindingsTGeo, tgeo) {
                    [](TGeoDetector::Config& cfg, const std::string& file) {
                      cfg.readJson(file);
                    });
-
+    
     c.def("readJson", &TGeoDetector::Config::readJson);
 
     py::enum_<TGeoDetector::Config::SubVolume>(c, "SubVolume")
@@ -56,7 +56,7 @@ PYBIND11_MODULE(ActsExamplesPythonBindingsTGeo, tgeo) {
         py::class_<TGeoDetector::Config::Volume>(c, "Volume").def(py::init<>());
     ACTS_PYTHON_STRUCT(
         volume, name, binToleranceR, binTolerancePhi, binToleranceZ,
-        cylinderDiscSplit, cylinderNZSegments, cylinderNPhiSegments,
+        volumeEnvelopeR, cylinderDiscSplit, cylinderNZSegments, cylinderNPhiSegments,
         discNRSegments, discNPhiSegments, itkModuleSplit, barrelMap, discMap,
         splitPatterns, layers, subVolumeName, sensitiveNames, sensitiveAxes,
         rRange, zRange, splitTolR, splitTolZ, binning0, binning1);

@@ -84,9 +84,9 @@ def runMaterialRecording(
         RootMaterialTrackWriter(
             prePostStep=True,
             recalculateTotals=True,
-            inputMaterialTracks=materialTrackCollectionName,
+            inputMaterialTracks="material-tracks",
             treeName=materialTrackCollectionName,
-            filePath=str(outputFileBase) + ".root",
+            filePath=os.path.join(outputDir, "geant4_material_tracks_100M_TPCSurvey.root"),
             level=acts.logging.INFO,
         )
     )

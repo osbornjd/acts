@@ -153,7 +153,13 @@ def main():
         "--material-track-collection",
         type=str,
         default="material_tracks",
-        help="Output material track collection name",
+        help="Output material track collection name"
+        )
+    p.add_argument(
+        "-m", "--map", type=str, 
+        default="material-map.json",
+        #default="/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/ACTSMATERIALMAP/8f/02/8f02211bc6f2b5d87fc0cc1a4d9778ff_sphenix-mm-material-actsv45.0.0.json",
+        help="Input file (optional) for the material map"
     )
     p.add_argument(
         "-o",
@@ -174,7 +180,20 @@ def main():
     if args.map != "":
         materialDecorator = acts.IMaterialDecorator.fromFile(args.map)
 
-    detector = getOpenDataDetector(materialDecorator)
+    jsonFile="/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/ACTSGEOMETRYCONFIG/79/0e/790e3c6de619a65cce779262022539b1_tgeo-sphenix-mms-actsv45.0.0.json"
+    tgeo_fileName = "/sphenix/user/jdosbo/git/sphenix/reco_geometry_macros/detectors/sPHENIX/sPHENIXActsGeom_surveyTPC.root"
+    customLogLevel = acts.examples.defaultLogging(logLevel=acts.logging.INFO)
+    from acts.examples.tgeo import TGeoDetector
+    # detector = acts.examples.GenericDetector()
+    config = TGeoDetector.Config()
+
+    config.fileName = tgeo_fileName
+    config.surfaceLogLevel = acts.logging.INFO
+    config.layerLogLevel = acts.logging.INFO
+    config.volumeLogLevel = acts.logging.INFO
+    config.readJson(str(jsonFile))
+    config.materialDecorator = materialDecorator
+    detector = TGeoDetector(config)
     trackingGeometry = detector.trackingGeometry()
 
     materialSurfaces = trackingGeometry.extractMaterialSurfaces()
