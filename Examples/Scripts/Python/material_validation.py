@@ -131,9 +131,6 @@ def main():
     )
     p.add_argument("-j", "--threads", type=int, default=-1, help="Number of threads")
     p.add_argument(
-        "-m", "--map", type=str, default="", help="Input file for the material map"
-    )
-    p.add_argument(
         "--eta-range",
         nargs=2,
         type=float,
@@ -180,7 +177,9 @@ def main():
     if args.map != "":
         materialDecorator = acts.IMaterialDecorator.fromFile(args.map)
 
-    jsonFile="/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/ACTSGEOMETRYCONFIG/79/0e/790e3c6de619a65cce779262022539b1_tgeo-sphenix-mms-actsv45.0.0.json"
+    # same geometry configuration as material_mapping.py, so the map matches the geometry
+    jsonFile="/sphenix/user/jdosbo/git/sphenix/acts/Examples/Scripts/Python/tgeo-sphenix-mms-actsv45.0.0-ifcboundary.json"
+    #jsonFile="/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/ACTSGEOMETRYCONFIG/79/0e/790e3c6de619a65cce779262022539b1_tgeo-sphenix-mms-actsv45.0.0.json"
     tgeo_fileName = "/sphenix/user/jdosbo/git/sphenix/reco_geometry_macros/detectors/sPHENIX/sPHENIXActsGeom_surveyTPC.root"
     customLogLevel = acts.examples.defaultLogging(logLevel=acts.logging.INFO)
     from acts.examples.tgeo import TGeoDetector

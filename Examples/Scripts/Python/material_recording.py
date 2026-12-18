@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import os
 from pathlib import Path
 
 import acts
@@ -84,9 +85,9 @@ def runMaterialRecording(
         RootMaterialTrackWriter(
             prePostStep=True,
             recalculateTotals=True,
-            inputMaterialTracks="material-tracks",
+            inputMaterialTracks=materialTrackCollectionName,
             treeName=materialTrackCollectionName,
-            filePath=os.path.join(outputDir, "geant4_material_tracks_100M_TPCSurvey.root"),
+            filePath=str(outputFileBase) + ".root",
             level=acts.logging.INFO,
         )
     )
@@ -131,7 +132,7 @@ def main():
         "-o",
         "--output",
         type=str,
-        default="material_geant4",
+        default="geant4_material_tracks_100M_TPCSurvey",
         help="Output file stem (without extension)",
     )
 

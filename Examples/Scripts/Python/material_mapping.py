@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import os
 from pathlib import Path
 import glob
 import acts
@@ -44,7 +45,7 @@ def runMaterialMapping(
     loglevel: acts.logging.Level = acts.logging.INFO,
     outputMaterialTracks: str = "material_tracks",
     treeName: str = "material_tracks",
-
+    inputDir: str = None,
 ):
     # Create a sequencer
     print("Creating the sequencer with 1 thread (inter event information needed)")
@@ -54,12 +55,10 @@ def runMaterialMapping(
     # IO for material tracks reading
     wb = WhiteBoard(acts.logging.INFO)
 
-    context = AlgorithmContext(0, 0, wb, 0)
-
-    for decorator in decorators:
-        assert decorator.decorate(context) == ProcessCode.SUCCESS
-
-    materialTrackFiles = sorted(
+    # either all track files matching the pattern in inputDir, or the single inputFile
+    materialTrackFiles = [str(inputFile)]
+    if inputDir is not None:
+      materialTrackFiles = sorted(
         #glob.glob(os.path.join(inputDir, "geant4_material_trackssmall.root"))
         #glob.glob(os.path.join(inputDir, "geant4_material_tracks_10Mgeantinos.root"))
         # ROOT splits the output at 100 GB into <name>.root, <name>_1.root, ...;
@@ -67,7 +66,7 @@ def runMaterialMapping(
         glob.glob(os.path.join(inputDir, "geant4_material_tracks_100M_*TPCSurvey*.root"))
         #glob.glob(os.path.join(inputDir, "geant4_material_tracks_100M.root"))
         #+ glob.glob(os.path.join(inputDir, "geant4_material_tracks_100M_[0-9]*.root"))
-    )
+      )
 
     if not materialTrackFiles:
         raise RuntimeError("No input material track files found")
@@ -79,7 +78,7 @@ def runMaterialMapping(
             level=acts.logging.INFO,
             outputMaterialTracks=outputMaterialTracks,
             treeName=treeName,
-            fileList=[str(inputFile)],
+            fileList=materialTrackFiles,
             readCachedSurfaceInformation=False,
         )
     )
@@ -167,6 +166,7 @@ def runMaterialMapping(
             storeSurface=True,
             storeVolume=False,
         )
+    )
 
     return s
 
@@ -178,15 +178,15 @@ if "__main__" == __name__:
         "-n", "--events", type=int, default=1000, help="Number of events to process"
     )
     p.add_argument(
-        "-i", "--input", type=str, default="", help="Input file with material tracks"
+        "-i", "--input", type=str, default=".", help="Input file with material tracks, or a directory to search for geant4_material_tracks_100M_*TPCSurvey*.root"
     )
 
     p.add_argument(
-        "-o", "--output", type=str, default="", help="Output file (core) name"
+        "-o", "--output", type=str, default="material-map", help="Output file (core) name"
     )
 
     p.add_argument(
-        "--matconfig", type=str, default="", help="Material configuration file"
+        "--matconfig", type=str, default="geometry-map.json", help="Material configuration file"
     )
 
     p.add_argument(
@@ -207,12 +207,11 @@ if "__main__" == __name__:
     args = p.parse_args()
     logLevel = logging.INFO
 
-    mapName = args.outFile.split(".")[0]
     jsonFile="/sphenix/user/jdosbo/git/sphenix/acts/Examples/Scripts/Python/tgeo-sphenix-mms-actsv45.0.0-ifcboundary.json"
 
     #jsonFile="/cvmfs/sphenix.sdcc.bnl.gov/calibrations/sphnxpro/cdb/ACTSGEOMETRYCONFIG/79/0e/790e3c6de619a65cce779262022539b1_tgeo-sphenix-mms-actsv45.0.0.json"
     tgeo_fileName = "/sphenix/user/jdosbo/git/sphenix/reco_geometry_macros/detectors/sPHENIX/sPHENIXActsGeom_surveyTPC.root"
-    matDeco = acts.IMaterialDecorator.fromFile("geometry-map.json")
+    materialDecorator = acts.IMaterialDecorator.fromFile(args.matconfig)
     customLogLevel = acts.examples.defaultLogging(logLevel=acts.logging.INFO)
     from acts.examples.tgeo import TGeoDetector
     # detector = acts.examples.GenericDetector()
@@ -238,4 +237,5 @@ if "__main__" == __name__:
         loglevel=logLevel,
         outputMaterialTracks=args.material_tracks_name,
         treeName=args.tree_name,
+        inputDir=args.input if os.path.isdir(args.input) else None,
     ).run()
